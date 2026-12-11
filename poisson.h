@@ -1,5 +1,7 @@
 #pragma once
 
+#include <climits>
+#include <random>
 #include <vector>
 
 #include "glm/glm.hpp"
@@ -73,7 +75,12 @@ namespace poisson
         typedef std::vector<PointListArray> Grid;
         typedef std::vector<Grid>           Grids;
 
-        void sample(PointListArray& pointListArray, Grids precalculatedLayerGrids = Grids(), int seed = 1);
+        // seed: the same seed, the same points - each sampler has its own generator, seeded
+        // afresh by every call, so samplers on different threads, or one after another, never
+        // change each other's points. UNSEEDED (the default): a seed of its own, different
+        // each call (from a process-wide counter: varied, but no generator shared)
+        static const int UNSEEDED = INT_MIN;
+        void sample(PointListArray& pointListArray, Grids precalculatedLayerGrids = Grids(), int seed = UNSEEDED);
 
         Grids grids;
 
@@ -94,8 +101,9 @@ namespace poisson
 
         void initGrid(Grid& grid, int rows, int cols);
 
-        static float randomFloat();
-        static uint32_t randomInt(uint32_t max);
+        std::mt19937 rng;
+        float randomFloat();
+        uint32_t randomInt(uint32_t max);
         bool pointCollisionDetected(Circle q, int layerIndex, Grids& grids);
         bool addNextPoint(Grid& grid, PointList& activeList, PointList& pointList, Circle point, int layerIndex);
         static Circle generateAround(glm::vec2 centre, float minDist, float minRadius, float radius, float distanceScale, float angleScale, float radiusScale);  

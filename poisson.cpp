@@ -5,14 +5,25 @@
 #ifdef DEBUG_POISSON
 #include <iostream>
 #endif
+#include <atomic>
+#include <cstdint>
 #include <random>
 
 namespace poisson
 {
     namespace
     {
-        static std::mt19937 rng;
-        static bool rngSeeded = false;
+        // the unseeded calls' seeds: a counter shared by every sampler, mixed (SplitMix64's
+        // finaliser) so consecutive calls' seeds are unrelated
+        std::atomic<uint32_t> unseededCalls(0);
+
+        uint32_t NextUnseededSeed()
+        {
+            uint64_t z = (uint64_t(unseededCalls.fetch_add(1)) + 1) * 0x9E3779B97F4A7C15ull;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+            return uint32_t(z ^ (z >> 31));
+        }
     }
     int PoissonDiskMultiSampler::DEFAULT_POINTS_TO_GENERATE = 30;
 
@@ -32,7 +43,7 @@ namespace poisson
 
     float PoissonDiskMultiSampler::randomFloat()
     {
-        static std::uniform_real_distribution<float> dist(0.0f, 1.0f);
+        std::uniform_real_distribution<float> dist(0.0f, 1.0f);
         return dist(rng);
     }
 
@@ -82,11 +93,9 @@ namespace poisson
 
     void PoissonDiskMultiSampler::sample(PointListArray& pointListArray, Grids precalculatedLayerGrids, int seed)
     {
-        if (!rngSeeded)
-        {
-            rng.seed(static_cast<uint32_t>(seed));
-            rngSeeded = true;
-        }
+        // (this sampler's own generator, seeded every call: before, one generator for the
+        // whole process, seeded by the first call only and shared by every thread)
+        rng.seed(seed == UNSEEDED ? NextUnseededSeed() : static_cast<uint32_t>(seed));
 
         // create point lists for layers
         pointListArray.resize(layerCount);
